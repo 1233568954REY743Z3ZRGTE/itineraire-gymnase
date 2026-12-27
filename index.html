@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Itinéraire — Gymnase Marie Paradis</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+      border: 1px solid #334155;
+    }
+    .badge {
+      display: inline-block;
+      background: #2563eb;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    .address {
+      font-size: 14px;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
+    #map {
+      width: 100%;
+      height: 340px;
+      margin-bottom: 18px;
+      border-radius: 12px;
+      background: #0f172a;
+      z-index: 0;
+    }
+    button, select, input { font: inherit; }
+    .copy-btn {
+      width: 100%;
+      background: #334155;
+      color: #f1f5f9;
+      border: none;
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      cursor: pointer;
+      margin-bottom: 20px;
+      transition: background 0.2s;
+    }
+    .copy-btn:hover { background: #475569; }
+    label {
+      display: block;
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    select, input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 15px;
+      margin-bottom: 12px;
+    }
+    .custom-input { display: none; }
+    .custom-input.visible { display: block; }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 13px 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:focus-visible, .copy-btn:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid #93c5fd;
+      outline-offset: 2px;
+    }
+    .btn-car { background: #10b981; }
+    .btn-transit { background: #3b82f6; }
+    .btn-walk {
+      grid-column: span 2;
+      background: #64748b;
+    }
+    .tip {
+      margin-top: 18px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.4;
+    }
+    .status {
+      min-height: 1.4em;
+      margin-top: 10px;
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+    .map-attribution {
+      margin-top: -12px;
+      margin-bottom: 14px;
+      color: #94a3b8;
+      font-size: 11px;
+    }
+    @media (max-width: 480px) {
+      #map { height: 300px; }
+      .card { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">Destination fixe</span>
+    <h1>Gymnase Marie Paradis</h1>
+    <p class="address" id="destText">Rue de l'Aéropostale, 93350 Le Bourget</p>
+    <button class="copy-btn" type="button" id="copyBtn">Copier l'adresse</button>
+
+    <div id="map" role="application" aria-label="Carte et itinéraire"></div>
+    <p class="map-attribution">Carte © contributeurs OpenStreetMap</p>
+
+    <label for="depart">Point de départ</label>
+    <select id="depart">
+      <option value="">Votre position actuelle</option>
+      <option value="Gare du Bourget, 93350 Le Bourget">Gare du Bourget (RER B)</option>
+      <option value="Saint-Ouen-sur-Seine">Saint-Ouen-sur-Seine</option>
+      <option value="Saint-Denis, France">Saint-Denis</option>
+      <option value="Gare du Nord, Paris">Paris — Gare du Nord</option>
+      <option value="__custom__">Autre adresse…</option>
+    </select>
+
+    <label for="customOrigin" id="customLabel" hidden>Adresse de départ</label>
+    <input
+      type="text"
+      id="customOrigin"
+      class="custom-input"
+      placeholder="Tape ta rue, gare ou ville..."
+      autocomplete="street-address"
+      aria-describedby="status"
+    />
+
+    <div class="actions" aria-label="Choisir un mode de transport">
+      <button class="btn btn-car" type="button" data-mode="driving">Voiture</button>
+      <button class="btn btn-transit" type="button" data-mode="transit">Transports</button>
+      <button class="btn btn-walk" type="button" data-mode="walking">À pied</button>
+    </div>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="tip">
+      Choisissez un mode : l'itinéraire s'affichera sur la carte.
+    </p>
+  </main>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    const DEST = "Gymnase Marie Paradis, Rue de l'Aéropostale, 93350 Le Bourget";
+    const depart = document.getElementById("depart");
+    const customOrigin = document.getElementById("customOrigin");
+    const customLabel = document.getElementById("customLabel");
+    const status = document.getElementById("status");
+    const map = L.map("map").setView([48.933, 2.425], 12);
+    const routeLayer = L.featureGroup().addTo(map);
+    const markerLayer = L.featureGroup().addTo(map);
+    let destination;
+    let lastGeocodeTime = 0;
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    async function geocode(address) {
+      const wait = Math.max(0, 1100 - (Date.now() - lastGeocodeTime));
+      if (wait) await new Promise((resolve) => window.setTimeout(resolve, wait));
+      lastGeocodeTime = Date.now();
+
+      const url = new URL("https://nominatim.openstreetmap.org/search");
+      url.searchParams.set("format", "jsonv2");
+      url.searchParams.set("limit", "1");
+      url.searchParams.set("q", address);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Le service de recherche d'adresses est indisponible.");
+      const results = await response.json();
+      if (!results.length) throw new Error("Adresse introuvable. Essayez une adresse plus précise.");
+      return [Number(results[0].lat), Number(results[0].lon)];
+    }
+
+    function decodePolyline(encoded) {
+      const points = [];
+      let index = 0;
+      let latitude = 0;
+      let longitude = 0;
+
+      while (index < encoded.length) {
+        let result = 0;
+        let shift = 0;
+        let byte;
+        do {
+          byte = encoded.charCodeAt(index++) - 63;
+          result |= (byte & 0x1f) << shift;
+          shift += 5;
+        } while (byte >= 0x20 && index < encoded.length);
+        latitude += result & 1 ? ~(result >> 1) : result >> 1;
+
+        result = 0;
+        shift = 0;
+        do {
+          byte = encoded.charCodeAt(index++) - 63;
+          result |= (byte & 0x1f) << shift;
+          shift += 5;
+        } while (byte >= 0x20 && index < encoded.length);
+        longitude += result & 1 ? ~(result >> 1) : result >> 1;
+        points.push([latitude / 1e5, longitude / 1e5]);
+      }
+      return points;
+    }
+
+    function coordinatesFromGeometry(geometry) {
+      if (typeof geometry === "string") return decodePolyline(geometry);
+      if (geometry?.type === "LineString" && Array.isArray(geometry.coordinates)) {
+        return geometry.coordinates.map(([longitude, latitude]) => [latitude, longitude]);
+      }
+      if (Array.isArray(geometry?.points)) return decodePolyline(geometry.points);
+      if (Array.isArray(geometry)) {
+        return geometry.map((point) => Array.isArray(point) ? [point[1], point[0]] : point);
+      }
+      return [];
+    }
+
+    function showRoute(points, origin, details) {
+      if (!points.length) throw new Error("Le service n'a pas renvoyé de tracé pour cet itinéraire.");
+      routeLayer.clearLayers();
+      markerLayer.clearLayers();
+      L.polyline(points, { color: "#38bdf8", weight: 5, opacity: 0.9 }).addTo(routeLayer);
+      L.marker(origin).bindPopup("Départ").addTo(markerLayer);
+      L.marker(destination).bindPopup("Gymnase Marie Paradis").addTo(markerLayer);
+      map.fitBounds(routeLayer.getBounds().extend(markerLayer.getBounds()), { padding: [24, 24] });
+      status.textContent = details;
+    }
+
+    async function getOrigin() {
+      if (depart.value === "__custom__") {
+        const address = customOrigin.value.trim();
+        if (!address) {
+          customOrigin.focus();
+          throw new Error("Saisissez une adresse de départ.");
+        }
+        return geocode(address);
+      }
+      if (depart.value) return geocode(depart.value);
+
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error("La géolocalisation n'est pas disponible dans ce navigateur."));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => resolve([coords.latitude, coords.longitude]),
+          () => reject(new Error("Position inaccessible. Autorisez la localisation ou choisissez une adresse.")),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+    }
+
+    async function getRoadRoute(origin, mode) {
+      const isWalking = mode === "walking";
+      const endpoint = isWalking
+        ? "https://routing.openstreetmap.de/routed-foot/route/v1/driving/"
+        : "https://router.project-osrm.org/route/v1/driving/";
+      const coordinates = `${origin[1]},${origin[0]};${destination[1]},${destination[0]}`;
+      const url = `${endpoint}${coordinates}?overview=full&geometries=geojson`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Le calcul de l'itinéraire est indisponible.");
+      const data = await response.json();
+      const route = data.routes?.[0];
+      if (!route) throw new Error("Aucun itinéraire trouvé pour ce trajet.");
+      const points = route.geometry.coordinates.map(([longitude, latitude]) => [latitude, longitude]);
+      const distance = (route.distance / 1000).toFixed(1);
+      const duration = Math.round(route.duration / 60);
+      showRoute(points, origin, `Itinéraire trouvé : ${distance} km, environ ${duration} min.`);
+    }
+
+    async function getTransitRoute(origin) {
+      const url = new URL("https://api.transitous.org/api/v5/plan");
+      url.searchParams.set("fromPlace", `${origin[0]},${origin[1]}`);
+      url.searchParams.set("toPlace", `${destination[0]},${destination[1]}`);
+      url.searchParams.set("time", new Date().toISOString());
+      url.searchParams.set("numItineraries", "3");
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Le service de transports en commun est indisponible.");
+      const data = await response.json();
+      const itinerary = data.itineraries?.[0] ?? data.plan?.itineraries?.[0];
+      if (!itinerary?.legs?.length) throw new Error("Aucun trajet en transports en commun trouvé.");
+
+      const points = itinerary.legs.flatMap((leg) => {
+        const geometry = leg.legGeometry?.points ?? leg.geometry?.points ?? leg.geometry ?? leg.legGeometry;
+        return coordinatesFromGeometry(geometry);
+      });
+      const minutes = Math.round((itinerary.duration ?? 0) / 60);
+      showRoute(points, origin, minutes ? `Trajet en transports trouvé : environ ${minutes} min.` : "Trajet en transports trouvé.");
+    }
+
+    depart.addEventListener("change", () => {
+      const isCustom = depart.value === "__custom__";
+      customOrigin.classList.toggle("visible", isCustom);
+      customOrigin.required = isCustom;
+      customLabel.hidden = !isCustom;
+      if (isCustom) customOrigin.focus();
+      status.textContent = "";
+    });
+
+    document.querySelectorAll("[data-mode]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "Calcul de l'itinéraire…";
+        try {
+          destination ??= await geocode(`${DEST}, France`);
+          const origin = await getOrigin();
+          if (button.dataset.mode === "transit") {
+            await getTransitRoute(origin);
+          } else {
+            await getRoadRoute(origin, button.dataset.mode);
+          }
+        } catch (error) {
+          status.textContent = error.message || "Impossible de calculer cet itinéraire.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText(DEST);
+        button.textContent = "Adresse copiée !";
+        status.textContent = "L'adresse a été copiée.";
+        window.setTimeout(() => {
+          button.textContent = "Copier l'adresse";
+        }, 2000);
+      } catch {
+        status.textContent = "Impossible de copier l'adresse. Sélectionne-la et copie-la manuellement.";
+      }
+    });
+
+    geocode(`${DEST}, France`)
+      .then((coords) => {
+        destination = coords;
+        L.marker(destination).bindPopup("Gymnase Marie Paradis").addTo(markerLayer);
+        map.setView(destination, 14);
+      })
+      .catch(() => {
+        status.textContent = "La carte est prête. La destination sera localisée au calcul de l'itinéraire.";
+      });
+  </script>
+</body>
+</html>
